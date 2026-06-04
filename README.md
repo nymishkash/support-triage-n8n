@@ -41,19 +41,19 @@ Confidence + Urgency Router  (Switch)
 
 ## Nodes
 
-| Node | Type | Role |
-|------|------|------|
-| Ticket Intake (Webhook) | Webhook | Entry point; accepts `POST` with `email`, `subject`, `message`. |
-| Validate Input | Code (**deterministic**) | Guards against missing fields; assigns `ticket_id` and timestamp. Rejects bad input **before** any LLM call (saves cost). |
-| Input Valid? | IF (**deterministic**) | Branches valid vs. invalid input. |
-| AI Classifier | OpenAI (**AI**) | Role: triage classifier. Returns strict JSON: intent, urgency, sentiment, confidence, summary, suggested_reply. |
-| Parse + Validate AI | Code (**deterministic**) | Parses the LLM output and validates it against the expected schema. If it fails, forces the fallback route. |
-| Confidence + Urgency Router | Switch (**deterministic**) | The control core. Critical urgency → human; confidence ≥ 0.75 → auto-resolve; otherwise → fallback. |
-| Auto-Resolve | Code (**AI output used**) | Packages the AI draft as the outgoing reply. |
-| Escalate to Human (HITL) | Code (**deterministic**) | Holds the ticket, attaches the draft for an agent to review. Human-in-the-loop for high-impact cases. |
-| Fallback Handler | Code (**deterministic**) | Catches low-confidence and unparseable cases; routes to a human queue. |
-| Build Log Record | Code (**deterministic**) | Normalizes all branches into one structured log record. |
-| Respond to Caller | Respond to Webhook | Returns the final JSON. |
+| Node                        | Type                       | Role                                                                                                                      |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Ticket Intake (Webhook)     | Webhook                    | Entry point; accepts `POST` with `email`, `subject`, `message`.                                                           |
+| Validate Input              | Code (**deterministic**)   | Guards against missing fields; assigns `ticket_id` and timestamp. Rejects bad input **before** any LLM call (saves cost). |
+| Input Valid?                | IF (**deterministic**)     | Branches valid vs. invalid input.                                                                                         |
+| AI Classifier               | OpenAI (**AI**)            | Role: triage classifier. Returns strict JSON: intent, urgency, sentiment, confidence, summary, suggested_reply.           |
+| Parse + Validate AI         | Code (**deterministic**)   | Parses the LLM output and validates it against the expected schema. If it fails, forces the fallback route.               |
+| Confidence + Urgency Router | Switch (**deterministic**) | The control core. Critical urgency → human; confidence ≥ 0.75 → auto-resolve; otherwise → fallback.                       |
+| Auto-Resolve                | Code (**AI output used**)  | Packages the AI draft as the outgoing reply.                                                                              |
+| Escalate to Human (HITL)    | Code (**deterministic**)   | Holds the ticket, attaches the draft for an agent to review. Human-in-the-loop for high-impact cases.                     |
+| Fallback Handler            | Code (**deterministic**)   | Catches low-confidence and unparseable cases; routes to a human queue.                                                    |
+| Build Log Record            | Code (**deterministic**)   | Normalizes all branches into one structured log record.                                                                   |
+| Respond to Caller           | Respond to Webhook         | Returns the final JSON.                                                                                                   |
 
 ---
 
@@ -77,7 +77,7 @@ Confidence + Urgency Router  (Switch)
 4. `POST` one of the samples in [`sample_io.md`](./sample_io.md) to the webhook URL, e.g.:
 
 ```bash
-curl -X POST https://<your-n8n>/webhook-test/support-ticket \
+curl -X POST https://nymish.app.n8n.cloud/webhook-test/support-ticket \
   -H "Content-Type: application/json" \
   -d '{"email":"asha@example.com","subject":"reset password","message":"I forgot my password and cannot find the reset link."}'
 ```

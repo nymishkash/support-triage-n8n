@@ -3,7 +3,7 @@
 Send these as `POST` requests to the webhook URL (n8n gives you a Test URL and a Production URL).
 
 ```
-POST https://<your-n8n>/webhook/support-ticket
+POST https://nymish.app.n8n.cloud/webhook-test/support-ticket
 Content-Type: application/json
 ```
 
@@ -12,6 +12,7 @@ Content-Type: application/json
 ## Sample 1 — Auto-Resolve (clear, low-risk)
 
 **Input**
+
 ```json
 {
   "email": "asha@example.com",
@@ -21,6 +22,7 @@ Content-Type: application/json
 ```
 
 **Output (abridged)**
+
 ```json
 {
   "ticket_id": "TKT-1717490000000",
@@ -40,6 +42,7 @@ Content-Type: application/json
 ## Sample 2 — Escalate to Human (critical urgency overrides confidence)
 
 **Input**
+
 ```json
 {
   "email": "rohan@bigco.com",
@@ -49,6 +52,7 @@ Content-Type: application/json
 ```
 
 **Output (abridged)**
+
 ```json
 {
   "intent": "technical",
@@ -61,6 +65,7 @@ Content-Type: application/json
   "draft_for_agent": "Hi Rohan, I'm escalating this to our on-call engineer immediately..."
 }
 ```
+
 Note: confidence is high, but the **critical** urgency rule fires first in the router, so it goes to a human regardless.
 
 ---
@@ -68,6 +73,7 @@ Note: confidence is high, but the **critical** urgency rule fires first in the r
 ## Sample 3 — Fallback (ambiguous, low confidence)
 
 **Input**
+
 ```json
 {
   "email": "sam@example.com",
@@ -77,6 +83,7 @@ Note: confidence is high, but the **critical** urgency rule fires first in the r
 ```
 
 **Output (abridged)**
+
 ```json
 {
   "route": "fallback",
@@ -91,6 +98,7 @@ Note: confidence is high, but the **critical** urgency rule fires first in the r
 ## Sample 4 — Rejected (missing message, deterministic guard)
 
 **Input**
+
 ```json
 {
   "email": "x@example.com",
@@ -99,6 +107,7 @@ Note: confidence is high, but the **critical** urgency rule fires first in the r
 ```
 
 **Output**
+
 ```json
 {
   "ticket_id": "N/A",
