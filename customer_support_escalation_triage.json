@@ -1,0 +1,448 @@
+{
+  "name": "Customer Support Escalation Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "support-ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "335d8bdd-7627-44c0-8d4d-e2b1ae55ff35",
+      "name": "Ticket Intake (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1440,
+        208
+      ],
+      "webhookId": "support-ticket-triage"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic input validation / fallback for missing fields\nconst body = $input.first().json.body || $input.first().json;\n\nconst subject = (body.subject || '').toString().trim();\nconst message = (body.message || '').toString().trim();\nconst email = (body.email || '').toString().trim();\n\nif (!message) {\n  return [{ json: { _valid: false, _reason: 'Missing message body', email, subject } }];\n}\n\nreturn [{ json: {\n  _valid: true,\n  ticket_id: 'TKT-' + Date.now(),\n  email: email || 'unknown@unknown.com',\n  subject: subject || '(no subject)',\n  message,\n  received_at: new Date().toISOString()\n} }];"
+      },
+      "id": "e0d694f2-3c83-4d02-9aec-d34544f24d63",
+      "name": "Validate Input (Deterministic)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1216,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "valid-check",
+              "leftValue": "={{ $json._valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "14be3bd5-daaf-4095-be2f-59635e9e6f0b",
+      "name": "Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1008,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a support triage classifier. Read the ticket and return ONLY a JSON object, no markdown, no prose. Schema:\n{\n  \"intent\": one of [\"billing\",\"technical\",\"account\",\"refund\",\"feedback\",\"other\"],\n  \"urgency\": one of [\"low\",\"medium\",\"high\",\"critical\"],\n  \"sentiment\": one of [\"positive\",\"neutral\",\"negative\",\"angry\"],\n  \"confidence\": number between 0 and 1,\n  \"summary\": one-sentence summary of the issue,\n  \"suggested_reply\": a concise, polite draft reply addressing the issue\n}\nBe strict. If the issue is ambiguous or you are unsure, lower the confidence accordingly.",
+              "role": "system"
+            },
+            {
+              "content": "=Subject: {{ $json.subject }}\n\nMessage: {{ $json.message }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "de438054-a006-428b-949a-0c519818fcc7",
+      "name": "AI Classifier (Role: Triage)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        -768,
+        128
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "iGXseMr8AdWZE95g",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic parse + schema validation of AI output\nconst incoming = $input.first().json;\nconst meta = $('Validate Input (Deterministic)').first().json;\n\nlet ai = incoming.message?.content || incoming.content || incoming;\nif (typeof ai === 'string') {\n  try { ai = JSON.parse(ai.replace(/```json|```/g, '').trim()); }\n  catch (e) { ai = null; }\n}\n\nconst valid = ai && ['billing','technical','account','refund','feedback','other'].includes(ai.intent)\n  && ['low','medium','high','critical'].includes(ai.urgency)\n  && typeof ai.confidence === 'number';\n\nif (!valid) {\n  return [{ json: { ...meta, _ai_ok: false, route: 'fallback', confidence: 0 } }];\n}\n\nreturn [{ json: {\n  ...meta,\n  _ai_ok: true,\n  intent: ai.intent,\n  urgency: ai.urgency,\n  sentiment: ai.sentiment,\n  confidence: ai.confidence,\n  summary: ai.summary,\n  suggested_reply: ai.suggested_reply\n} }];"
+      },
+      "id": "d84c5674-1690-4823-955b-97c91a0981eb",
+      "name": "Parse + Validate AI (Deterministic)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._ai_ok }}",
+                    "rightValue": false,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.urgency }}",
+                    "rightValue": "critical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.confidence }}",
+                    "rightValue": 0.75,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "3bf19f98-b9f3-4e60-94fa-106e001ed3f3",
+      "name": "Confidence + Urgency Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -288,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Auto-resolve branch: package AI draft as the outgoing reply\nconst d = $input.first().json;\nreturn [{ json: {\n  ...d,\n  route: 'auto_resolve',\n  action: 'Sent automated reply',\n  outgoing_reply: d.suggested_reply,\n  needs_human: false\n} }];"
+      },
+      "id": "f6dade58-2e49-4aa4-802e-1da902f451bc",
+      "name": "Auto-Resolve (AI Reply)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Human-in-the-loop branch: flag for an agent, do not auto-send\nconst d = $input.first().json;\nreturn [{ json: {\n  ...d,\n  route: 'escalate_human',\n  action: 'Flagged for human agent',\n  outgoing_reply: '(held — pending agent review)',\n  draft_for_agent: d.suggested_reply,\n  needs_human: true\n} }];"
+      },
+      "id": "5af2fe65-4581-4e8f-996f-4284c73dff41",
+      "name": "Escalate to Human (HITL)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fallback branch: AI output unusable or low confidence\nconst d = $input.first().json;\nreturn [{ json: {\n  ...d,\n  route: 'fallback',\n  action: 'Routed to general queue (low confidence / parse failure)',\n  outgoing_reply: '(held — could not classify with confidence)',\n  needs_human: true,\n  intent: d.intent || 'unknown',\n  urgency: d.urgency || 'medium',\n  confidence: d.confidence || 0\n} }];"
+      },
+      "id": "559c26eb-86e3-4947-9c7a-a715c4230d82",
+      "name": "Fallback Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge point: normalize all branches into one log record\nconst d = $input.first().json;\nreturn [{ json: {\n  ticket_id: d.ticket_id,\n  received_at: d.received_at,\n  email: d.email,\n  subject: d.subject,\n  intent: d.intent,\n  urgency: d.urgency,\n  sentiment: d.sentiment || 'n/a',\n  confidence: d.confidence,\n  route: d.route,\n  action: d.action,\n  needs_human: d.needs_human,\n  summary: d.summary || '(none)',\n  outgoing_reply: d.outgoing_reply\n} }];"
+      },
+      "id": "4c4f321b-0950-4976-b60c-826fa53e682a",
+      "name": "Build Log Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json, null, 2) }}",
+        "options": {}
+      },
+      "id": "4b674f82-61b9-4bed-aa5c-fb39fa388dac",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic reject for invalid input\nconst d = $input.first().json;\nreturn [{ json: { ticket_id: 'N/A', route: 'rejected', action: 'Rejected — ' + (d._reason || 'invalid input'), needs_human: false } }];"
+      },
+      "id": "694e64b2-6260-421d-9b27-d5c0655ad3ab",
+      "name": "Reject Invalid Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -272,
+        720
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ticket Intake (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Validate Input (Deterministic)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input (Deterministic)": {
+      "main": [
+        [
+          {
+            "node": "Input Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Valid?": {
+      "main": [
+        [
+          {
+            "node": "AI Classifier (Role: Triage)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Classifier (Role: Triage)": {
+      "main": [
+        [
+          {
+            "node": "Parse + Validate AI (Deterministic)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse + Validate AI (Deterministic)": {
+      "main": [
+        [
+          {
+            "node": "Confidence + Urgency Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confidence + Urgency Router": {
+      "main": [
+        [
+          {
+            "node": "Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escalate to Human (HITL)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Auto-Resolve (AI Reply)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Resolve (AI Reply)": {
+      "main": [
+        [
+          {
+            "node": "Build Log Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate to Human (HITL)": {
+      "main": [
+        [
+          {
+            "node": "Build Log Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback Handler": {
+      "main": [
+        [
+          {
+            "node": "Build Log Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Record": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject Invalid Input": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ed9590bb-e46c-44f2-9ed7-7e01cc2f2498",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "909a2794160c665a9b970aaf9ae9ce4f701e54555258c0e4829db7945f57a950"
+  },
+  "nodeGroups": [],
+  "id": "t1ZMTJc4rui7x1Ka",
+  "tags": []
+}
